@@ -40,7 +40,7 @@ def run_job(cfg: Path, seed, split: str, threads: int, extra) -> tuple:
            "--config", str(cfg.relative_to(ROOT) if cfg.is_relative_to(ROOT) else cfg),
            "--eval-split", split] + (["--seed", str(seed)] if seed is not None else []) + list(extra)
     env = dict(os.environ, OMP_NUM_THREADS=str(threads), MKL_NUM_THREADS=str(threads),
-               PYTHONIOENCODING="utf-8")
+               PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")    # live progress in the log
     t0 = time.time()
     with open(logs / f"{tag}.log", "w", encoding="utf-8") as f:
         rc = subprocess.call(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, env=env)
@@ -52,8 +52,8 @@ def main():
     ap.add_argument("configs", nargs="+")
     ap.add_argument("--seeds", nargs="*", type=int, default=None)
     ap.add_argument("--eval-split", choices=("test", "val"), default="val")
-    ap.add_argument("--workers", type=int, default=4)
-    ap.add_argument("--threads", type=int, default=3)
+    ap.add_argument("--workers", type=int, default=2)     # 4 parallel runs exhausted 16 GB RAM
+    ap.add_argument("--threads", type=int, default=6)
     ap.add_argument("--allow-dirty", action="store_true")
     args, extra = ap.parse_known_args()
 
