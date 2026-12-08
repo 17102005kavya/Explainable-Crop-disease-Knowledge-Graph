@@ -1,0 +1,15 @@
+model: complex
+seed: 42
+data_dir: data/processed
+owner: P4
+params:
+  dim: 64
+training:
+  epochs: 500
+  lr: 0.001
+  num_neg: 16
+  batch_size: 1024
+  eval_every: 10
+  patience: 8
+  weight_decay: 0.0001
+notes: ComplEx, 64 complex dims (128 reals), self-adversarial loss, matched budget

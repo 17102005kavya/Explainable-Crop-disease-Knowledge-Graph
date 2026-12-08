@@ -73,7 +73,9 @@ def expected_environment(config: dict, config_path: Path) -> dict[str, str]:
     }
 
 
-def verify_provenance(run: dict[str, dict]) -> tuple[Path, dict]:
+def verify_provenance(run: dict[str, dict], check_source: bool = True) -> tuple[Path, dict]:
+    """check_source=False (used by --all): runs recorded at an older commit are accepted if that
+    commit exists in git history; data, config, environment and checkpoint checks stay strict."""
     first = next(iter(run.values()))
     missing = [field for field in PROVENANCE_FIELDS if not first.get(field)]
     if missing or first.get("provenance_status") != "complete":
@@ -101,7 +103,15 @@ def verify_provenance(run: dict[str, dict]) -> tuple[Path, dict]:
         f"{key}: recorded={first.get(key)!r}, current={value!r}"
         for key, value in current.items()
         if key not in ("source_commit", "source_dirty") and first.get(key) != value
+        and (check_source or key != "source_sha256")
     ]
+    if not check_source:
+        known = subprocess.run(["git", "cat-file", "-e", f"{first['source_commit']}^{{commit}}"],
+                               cwd=ROOT, capture_output=True).returncode == 0
+        if not known:
+            differences.append(f"recorded source commit {first['source_commit']} is not in git history")
+        if first.get("source_dirty") == "true":
+            differences.append("run was recorded from a dirty working tree")
     checkpoint_path = Path(first["checkpoint_path"])
     if not checkpoint_path.is_absolute():
         checkpoint_path = ROOT / checkpoint_path
@@ -146,7 +156,11 @@ def compare_metrics(expected: dict[str, dict], actual: dict[str, dict], toleranc
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run-id", required=True, help="run_id from results/results.csv")
+    parser.add_argument("--run-id", help="run_id from results/results.csv")
+    parser.add_argument("--all", action="store_true",
+                        help="with --verify-only: verify every complete-provenance run in the CSV")
+    parser.add_argument("--split", choices=("test", "val", "any"), default="any",
+                        help="with --all: restrict to runs evaluated on this split")
     parser.add_argument("--csv", type=Path, default=ROOT / "results" / "results.csv")
     parser.add_argument("--tolerance", type=float, default=0.005)
     parser.add_argument("--verify-only", action="store_true",
@@ -155,6 +169,12 @@ def main() -> int:
     if args.tolerance < 0:
         parser.error("--tolerance must be non-negative")
     csv_path = args.csv if args.csv.is_absolute() else ROOT / args.csv
+    if args.all:
+        if not args.verify_only:
+            parser.error("--all is only supported together with --verify-only")
+        return verify_all(csv_path, args.split)
+    if not args.run_id:
+        parser.error("--run-id is required (or use --verify-only --all)")
     expected = read_run(csv_path, args.run_id)
     config_path, config = verify_provenance(expected)
     if args.verify_only:
@@ -180,6 +200,10 @@ def main() -> int:
         yaml_config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
         if yaml_config.get("model") != config.get("model"):
             command.extend(["--model", config["model"]])
+        if yaml_config.get("seed") != config.get("seed"):
+            command.extend(["--seed", str(config["seed"])])
+        split = next(iter(expected.values())).get("eval_split") or "test"
+        command.extend(["--eval-split", split])
         subprocess.run(command, cwd=ROOT, check=True)
         actual_run_ids = read_csv_run_id(output_csv)
         if len(actual_run_ids) != 1:
@@ -193,6 +217,29 @@ def main() -> int:
         return 1
     print(f"Reproduction check passed for {args.run_id} (tolerance={args.tolerance})")
     return 0
+
+
+def verify_all(csv_path: Path, split: str = "any") -> int:
+    """Verify provenance of every complete run. Returns 0 if all pass, 1 otherwise."""
+    with csv_path.open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    run_ids = []
+    for row in rows:
+        if row.get("provenance_status") != "complete" or row["run_id"] in run_ids:
+            continue
+        if split != "any" and (row.get("eval_split") or "test") != split:
+            continue
+        run_ids.append(row["run_id"])
+    failures = []
+    for run_id in run_ids:
+        try:
+            verify_provenance(read_run(csv_path, run_id), check_source=False)
+        except (FileNotFoundError, ValueError) as error:
+            failures.append((run_id, str(error).splitlines()[0:3]))
+    print(f"Verified {len(run_ids) - len(failures)}/{len(run_ids)} complete runs")
+    for run_id, msg in failures:
+        print(f"- FAIL {run_id}: {' | '.join(msg)}")
+    return 0 if not failures else 1
 
 
 def read_csv_run_id(csv_path: Path) -> set[str]:

@@ -20,7 +20,8 @@ sys.path.insert(0, str(ROOT))
 
 from src.data.loader import load_processed                                   # noqa: E402
 from src.eval.baselines import (PopularityBaseline, RotatEBaseline,           # noqa: E402
-                                RGCNDistMultBaseline)
+                                RGCNDistMultBaseline, TransEBaseline,
+                                ComplExBaseline, CompGCNBaseline)
 from src.eval.evaluator import evaluate_ranking, evaluate_auc                 # noqa: E402
 from src.eval.repro_utils import compare_rows, git_commit, latest_logged_rows   # noqa: E402
 from src.eval.provenance import (data_fingerprint, environment_identity,      # noqa: E402
@@ -35,7 +36,7 @@ FIELDS = ["run_id", "date", "owner", "model", "config", "seed", "relation",
           "pandas_version", "scipy_version", "scikit_learn_version",
           "pyyaml_version", "checkpoint_path", "checkpoint_sha256",
           "source_checkpoint_path", "source_checkpoint_sha256",
-          "selected_epoch", "provenance_status"]
+          "selected_epoch", "provenance_status", "eval_split"]
 RESULTS = ROOT / "results" / "results.csv"
 PROTOCOL = "v2"   # v2 = shared UniformNegativeSampler + shared evaluator (average ties) + full-val epoch selection
 
@@ -50,10 +51,19 @@ def build_and_fit(cfg: dict, d: dict):
         return build_vrgae(cfg, d)                      # seeds the model initialisation too
     if name == "popularity":
         return PopularityBaseline(d["train"], N, R), {}
+    if name == "ensemble":
+        from src.eval.ensemble import build_ensemble      # combines already-trained runs
+        return build_ensemble(cfg, d)
     if name == "rotate":
         model = RotatEBaseline(N, R, **p)
+    elif name == "transe":
+        model = TransEBaseline(N, R, **p)
+    elif name == "complex":
+        model = ComplExBaseline(N, R, **p)
     elif name == "rgcn_distmult":
         model = RGCNDistMultBaseline(d, **p)
+    elif name == "compgcn":
+        model = CompGCNBaseline(d, **p)
     else:
         raise SystemExit(f"model '{name}' is not supported yet (vrgae is plugged in later)")
     best_ep, best_val = model.fit(d, seed=seed, **tr)
@@ -61,10 +71,11 @@ def build_and_fit(cfg: dict, d: dict):
 
 
 @torch.no_grad()
-def evaluate_test(model, d: dict):
+def evaluate_test(model, d: dict, split: str = "test"):
+    """Filtered ranking + AUC on `split` ("test" by default; "val" for tuning/ablation runs)."""
     N = d["meta"]["num_entities"]
     known = torch.cat([d["train"], d["val"], d["test"]])
-    pos, neg = d["test"], d["test_neg"]
+    pos, neg = d[split], d[f"{split}_neg"]
     res = evaluate_ranking(model.make_score_all_tails(), pos, known, N)
     auc = {"overall": evaluate_auc(model.score_triples, pos, neg)}
     for r in range(len(d["meta"]["relations"])):
@@ -73,14 +84,14 @@ def evaluate_test(model, d: dict):
     return res, auc
 
 
-def make_rows(cfg, cfg_path, d, res, auc, extra, provenance):
+def make_rows(cfg, cfg_path, d, res, auc, extra, provenance, split: str = "test"):
     names = d["meta"]["relations"]
     now = provenance["started_at"]
     run_id = provenance["run_id"]
     base = dict(run_id=run_id, date=now.date().isoformat(), owner=cfg.get("owner", "P4"),
                 model=cfg["model"], config=str(cfg_path), seed=cfg["seed"],
                 **{key: value for key, value in provenance.items()
-                   if key not in ("run_id", "started_at")})
+                   if key not in ("run_id", "started_at")}, eval_split=split)
     info = "; ".join(f"{k}={v}" for k, v in extra.items())
     if cfg.get("notes"):
         info = (info + "; " if info else "") + str(cfg["notes"])
@@ -92,7 +103,7 @@ def make_rows(cfg, cfg_path, d, res, auc, extra, provenance):
                 "Hits@1": f"{res[g + 'Hits@1']:.4f}", "Hits@3": f"{res[g + 'Hits@3']:.4f}",
                 "Hits@10": f"{res[g + 'Hits@10']:.4f}", "AUC": f"{a:.4f}", "notes": notes}
 
-    rows = [row("overall", "", auc["overall"], f"n={int(res['n'])}", "micro average, test split")]
+    rows = [row("overall", "", auc["overall"], f"n={int(res['n'])}", f"micro average, {split} split")]
     macro_auc = sum(auc[r] for r in range(len(names))) / len(names)
     rows.append(row("macro", "macro/", macro_auc, "mean over relations", "AUC = mean of per-relation AUC"))
     for r, nm in enumerate(names):
@@ -108,6 +119,8 @@ def save_checkpoint(model, checkpoint_path, cfg, extra, provenance):
         state = checkpoint_model.state_dict()
     elif hasattr(checkpoint_model, "counts"):
         state = {"counts": checkpoint_model.counts}
+    elif hasattr(checkpoint_model, "checkpoint_state"):
+        state = checkpoint_model.checkpoint_state()
     else:
         raise TypeError(f"Cannot save checkpoint for model type {type(checkpoint_model).__name__}")
     payload = {
@@ -125,6 +138,43 @@ def save_checkpoint(model, checkpoint_path, cfg, extra, provenance):
     torch.save(payload, checkpoint_path)
 
 
+class _FileLock:
+    """Tiny cross-process lock (O_EXCL lock file) so parallel runs can append to one CSV safely."""
+
+    def __init__(self, path: Path, timeout: float = 600.0):
+        self.path, self.timeout, self.fd = Path(str(path) + ".lock"), timeout, None
+
+    def __enter__(self):
+        import os
+        import time
+        start = time.time()
+        while True:
+            try:
+                self.fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                return self
+            except FileExistsError:
+                if time.time() - start > self.timeout:
+                    raise TimeoutError(f"could not lock {self.path}")
+                time.sleep(0.2)
+
+    def __exit__(self, *exc):
+        import os
+        os.close(self.fd)
+        os.unlink(self.path)
+
+
+def append_rows(output_csv: Path, rows: list) -> None:
+    output_csv.parent.mkdir(parents=True, exist_ok=True)
+    with _FileLock(output_csv):
+        ensure_results_schema(output_csv)
+        new = (not output_csv.exists()) or output_csv.stat().st_size == 0
+        with open(output_csv, "a", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n")
+            if new:
+                w.writeheader()
+            w.writerows(rows)
+
+
 def ensure_results_schema(path):
     if not path.exists() or path.stat().st_size == 0:
         return
@@ -139,6 +189,8 @@ def ensure_results_schema(path):
         migrated = {field: row.get(field, "") for field in FIELDS}
         if not migrated.get("provenance_status"):
             migrated["provenance_status"] = "legacy-unverified"
+        if not migrated.get("eval_split"):
+            migrated["eval_split"] = "test"
         migrated_rows.append(migrated)
     temp = path.with_suffix(path.suffix + ".tmp")
     with temp.open("w", newline="", encoding="utf-8") as stream:
@@ -158,6 +210,10 @@ def main() -> None:
     ap.add_argument("--tol", type=float, default=0.005, help="max allowed difference for --check")
     ap.add_argument("--output-csv", type=Path, default=RESULTS,
                     help="CSV destination (defaults to results/results.csv)")
+    ap.add_argument("--seed", type=int, default=None,
+                    help="override the YAML seed (recorded in effective_config_json)")
+    ap.add_argument("--eval-split", choices=("test", "val"), default="test",
+                    help="split to report. 'val' is for tuning/ablation runs and never touches test")
     ap.add_argument("--checkpoint-dir", type=Path, default=ROOT / "results" / "checkpoints",
                     help="directory for this run's model checkpoint")
     args = ap.parse_args()
@@ -169,6 +225,8 @@ def main() -> None:
     cfg = yaml.safe_load(config_file.read_text(encoding="utf-8"))
     if args.model:
         cfg["model"] = args.model
+    if args.seed is not None:
+        cfg["seed"] = args.seed
     if cfg.get("source") == "checkpoint":
         input_checkpoint = Path(cfg["checkpoint"])
         if not input_checkpoint.is_absolute():
@@ -179,10 +237,17 @@ def main() -> None:
         data_dir = ROOT / data_dir
     data_dir = data_dir.resolve()
     d = load_processed(str(data_dir))
+    d["data_dir"] = str(data_dir)
+    neg_variant = cfg.get("eval_negatives", "uniform")
+    if neg_variant == "typed":       # optional type-constrained AUC negatives (Phase 5); originals untouched
+        import numpy as np
+        for split in ("val", "test"):
+            d[f"{split}_neg"] = torch.from_numpy(np.load(data_dir / f"{split}_neg_typed.npy"))
 
     started_at = dt.datetime.now()
     model, extra = build_and_fit(cfg, d)
-    run_id = f"{config_file.stem}-s{cfg['seed']}-{started_at:%Y%m%d%H%M%S}"
+    split_tag = "" if args.eval_split == "test" else f"-{args.eval_split}"
+    run_id = f"{config_file.stem}{split_tag}-s{cfg['seed']}-{started_at:%Y%m%d%H%M%S}"
     checkpoint_dir = args.checkpoint_dir
     if not checkpoint_dir.is_absolute():
         checkpoint_dir = ROOT / checkpoint_dir
@@ -233,10 +298,10 @@ def main() -> None:
     if not args.check:
         save_checkpoint(model, checkpoint_path, cfg, extra, provenance)
         provenance["checkpoint_sha256"] = sha256_file(checkpoint_path)
-    res, auc = evaluate_test(model, d)
-    rows = make_rows(cfg, config_name, d, res, auc, extra, provenance)
+    res, auc = evaluate_test(model, d, args.eval_split)
+    rows = make_rows(cfg, config_name, d, res, auc, extra, provenance, args.eval_split)
 
-    print(f"\n=== {cfg['model']} | TEST ===")
+    print(f"\n=== {cfg['model']} | {args.eval_split.upper()} ===")
     for r in rows:
         print(f"{r['relation']:16s} MRR={r['MRR']} H@1={r['Hits@1']} H@3={r['Hits@3']} "
               f"H@10={r['Hits@10']} AUC={r['AUC']}  [{r['notes']}]")
@@ -255,14 +320,7 @@ def main() -> None:
         output_csv = args.output_csv
         if not output_csv.is_absolute():
             output_csv = ROOT / output_csv
-        output_csv.parent.mkdir(parents=True, exist_ok=True)
-        ensure_results_schema(output_csv)
-        new = (not output_csv.exists()) or output_csv.stat().st_size == 0
-        with open(output_csv, "a", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n")
-            if new:
-                w.writeheader()
-            w.writerows(rows)
+        append_rows(output_csv, rows)
         print(f"\nappended {len(rows)} rows to {output_csv}")
 
 

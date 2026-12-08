@@ -1,0 +1,22 @@
+model: compgcn
+seed: 42
+data_dir: data/processed
+owner: P4
+params:
+  emb_dim: 64
+  hidden_dim: 128
+  out_dim: 128
+  num_layers: 2
+  comp_op: sub
+  dropout: 0.2
+  decoder: rotate
+  gamma: 6.0
+training:
+  epochs: 300
+  lr: 0.001
+  num_neg: 16
+  batch_size: 2048
+  eval_every: 5
+  patience: 8
+  weight_decay: 0.0001
+notes: CompGCN (sub) encoder + RotatE decoder, shared recipe, matched budget

@@ -75,8 +75,9 @@ class RotatEBaseline(nn.Module):
 
     # ---- training ---------------------------------------------------------------
     def fit(self, data: dict, epochs=200, lr=1e-3, num_neg=16, batch_size=1024,
-            adv_temp=1.0, eval_every=10, seed=42, log=print):
-        """Self-adversarial negative sampling. Picks the epoch with the best VAL MRR."""
+            adv_temp=1.0, eval_every=10, seed=42, patience=0, log=print):
+        """Self-adversarial negative sampling. Picks the epoch with the best VAL MRR.
+        patience > 0: stop after that many evaluations without a val-MRR improvement."""
         torch.manual_seed(seed)
         train, val = data["train"], data["val"]
         known = torch.cat([data["train"], data["val"], data["test"]])
@@ -109,6 +110,9 @@ class RotatEBaseline(nn.Module):
                     f"H@10 {res['Hits@10']:.4f}")
                 if res["MRR"] > best_mrr:
                     best_mrr, best_ep, best_state = res["MRR"], ep, copy.deepcopy(self.state_dict())
+                elif patience and (ep - best_ep) >= patience * eval_every:
+                    log(f"early stop at epoch {ep}")
+                    break
         self.load_state_dict(best_state)
         self.eval()
         log(f"best epoch {best_ep} (val MRR {best_mrr:.4f})")
@@ -204,7 +208,7 @@ class RGCNDistMultBaseline(nn.Module):
         return self._score(z, self.rel, triples[:, 0], triples[:, 1], triples[:, 2])
 
     def fit(self, data, epochs=100, lr=1e-3, num_neg=16, batch_size=2048, adv_temp=1.0,
-            eval_every=5, seed=42, weight_decay=1e-5, log=print):
+            eval_every=5, seed=42, weight_decay=1e-5, patience=0, log=print):
         torch.manual_seed(seed)
         train, val = data["train"], data["val"]
         n = len(train)
@@ -244,6 +248,278 @@ class RGCNDistMultBaseline(nn.Module):
                     f"H@10 {res['Hits@10']:.4f}")
                 if res["MRR"] > best_mrr:
                     best_mrr, best_ep, best_state = res["MRR"], ep, copy.deepcopy(self.state_dict())
+                elif patience and (ep - best_ep) >= patience * eval_every:
+                    log(f"early stop at epoch {ep}")
+                    break
+        self.load_state_dict(best_state)
+        self.eval()
+        log(f"best epoch {best_ep} (val MRR {best_mrr:.4f})")
+        return best_ep, best_mrr
+
+
+class TransEBaseline(nn.Module):
+    """TransE: score(h, r, t) = gamma - || h + r - t ||_p (matched parameter budget)."""
+
+    def __init__(self, num_entities: int, num_relations: int = 6, dim: int = 128,
+                 gamma: float = 6.0, p_norm: int = 1):
+        super().__init__()
+        self.N, self.dim, self.gamma, self.p_norm = num_entities, dim, gamma, p_norm
+        self.ent = nn.Embedding(num_entities, dim)
+        self.rel = nn.Embedding(num_relations, dim)
+        bound = (gamma + 2.0) / dim
+        nn.init.uniform_(self.ent.weight, -bound, bound)
+        nn.init.uniform_(self.rel.weight, -bound, bound)
+
+    def score(self, h, r, t):
+        diff = self.ent(h) + self.rel(r) - self.ent(t)
+        if self.p_norm == 1:
+            dist = diff.abs().sum(-1)
+        else:
+            dist = torch.sqrt((diff ** 2).sum(-1) + 1e-9)
+        return self.gamma - dist
+
+    def score_all_tails(self, h, r):
+        q = self.ent(h) + self.rel(r)                       # [B, dim]
+        all_e = self.ent.weight                             # [N, dim]
+        out = []
+        for s in range(0, self.N, 2048):
+            e = all_e[s:s + 2048]
+            diff = q[:, None, :] - e[None, :, :]
+            if self.p_norm == 1:
+                d = diff.abs().sum(-1)
+            else:
+                d = torch.sqrt((diff ** 2).sum(-1) + 1e-9)
+            out.append(self.gamma - d)
+        return torch.cat(out, dim=1)
+
+    def make_score_all_tails(self):
+        return lambda h, r: self.score_all_tails(h, r)
+
+    def score_triples(self, triples: torch.Tensor) -> torch.Tensor:
+        return self.score(triples[:, 0], triples[:, 1], triples[:, 2])
+
+    def fit(self, data: dict, epochs=200, lr=1e-3, num_neg=16, batch_size=1024,
+            adv_temp=1.0, eval_every=10, seed=42, weight_decay=0.0, patience=0, log=print):
+        torch.manual_seed(seed)
+        train, val = data["train"], data["val"]
+        known = torch.cat([data["train"], data["val"], data["test"]])
+        sampler = UniformNegativeSampler(known.numpy(), self.N, data["meta"]["num_relations"], seed=seed)
+        opt = torch.optim.Adam(self.parameters(), lr=lr, weight_decay=weight_decay)
+        best_mrr, best_state, best_ep = -1.0, None, 0
+
+        for ep in range(1, epochs + 1):
+            self.train()
+            perm = torch.randperm(len(train))
+            total = 0.0
+            for s in range(0, len(train), batch_size):
+                b = train[perm[s:s + batch_size]]
+                h, r, t = b[:, 0], b[:, 1], b[:, 2]
+                B = len(b)
+                pos = self.score(h, r, t)
+                negs = torch.from_numpy(sampler.sample(b.numpy(), k=num_neg)).long()
+                hn, rn, tn = negs[..., 0], negs[..., 1], negs[..., 2]
+                neg = self.score(hn.reshape(-1), rn.reshape(-1), tn.reshape(-1)).view(B, num_neg)
+                w = torch.softmax(adv_temp * neg, dim=1).detach()
+                loss = -F.logsigmoid(pos).mean() - (w * F.logsigmoid(-neg)).sum(1).mean()
+                opt.zero_grad()
+                loss.backward()
+                opt.step()
+                total += loss.item() * B
+            if ep % eval_every == 0 or ep == epochs:
+                self.eval()
+                res = evaluate_ranking(self.make_score_all_tails(), val, known, self.N)
+                log(f"epoch {ep:4d} | loss {total / len(train):.4f} | val MRR {res['MRR']:.4f} "
+                    f"H@10 {res['Hits@10']:.4f}")
+                if res["MRR"] > best_mrr:
+                    best_mrr, best_ep, best_state = res["MRR"], ep, copy.deepcopy(self.state_dict())
+                elif patience and (ep - best_ep) >= patience * eval_every:
+                    log(f"early stop at epoch {ep}")
+                    break
+        self.load_state_dict(best_state)
+        self.eval()
+        log(f"best epoch {best_ep} (val MRR {best_mrr:.4f})")
+        return best_ep, best_mrr
+
+
+class ComplExBaseline(nn.Module):
+    """ComplEx alone: plain complex embeddings, Hermitian dot product, no graph encoder."""
+
+    def __init__(self, num_entities: int, num_relations: int = 6, dim: int = 64):
+        super().__init__()
+        self.N, self.dim = num_entities, dim
+        self.ent_re = nn.Embedding(num_entities, dim)
+        self.ent_im = nn.Embedding(num_entities, dim)
+        self.rel_re = nn.Embedding(num_relations, dim)
+        self.rel_im = nn.Embedding(num_relations, dim)
+        for emb in (self.ent_re, self.ent_im, self.rel_re, self.rel_im):
+            nn.init.xavier_uniform_(emb.weight)
+
+    def score(self, h, r, t):
+        hre, him = self.ent_re(h), self.ent_im(h)
+        rre, rim = self.rel_re(r), self.rel_im(r)
+        tre, tim = self.ent_re(t), self.ent_im(t)
+        return ((hre * rre - him * rim) * tre + (hre * rim + him * rre) * tim).sum(-1)
+
+    def score_all_tails(self, h, r):
+        hre, him = self.ent_re(h), self.ent_im(h)
+        rre, rim = self.rel_re(r), self.rel_im(r)
+        qre = hre * rre - him * rim
+        qim = hre * rim + him * rre
+        return qre @ self.ent_re.weight.T + qim @ self.ent_im.weight.T
+
+    def make_score_all_tails(self):
+        return lambda h, r: self.score_all_tails(h, r)
+
+    def score_triples(self, triples: torch.Tensor) -> torch.Tensor:
+        return self.score(triples[:, 0], triples[:, 1], triples[:, 2])
+
+    def fit(self, data: dict, epochs=200, lr=1e-3, num_neg=16, batch_size=1024,
+            adv_temp=1.0, weight_decay=1e-4, eval_every=10, seed=42, patience=0, log=print):
+        torch.manual_seed(seed)
+        train, val = data["train"], data["val"]
+        known = torch.cat([data["train"], data["val"], data["test"]])
+        sampler = UniformNegativeSampler(known.numpy(), self.N, data["meta"]["num_relations"], seed=seed)
+        opt = torch.optim.AdamW(self.parameters(), lr=lr, weight_decay=weight_decay)
+        best_mrr, best_state, best_ep = -1.0, None, 0
+
+        for ep in range(1, epochs + 1):
+            self.train()
+            perm = torch.randperm(len(train))
+            total = 0.0
+            for s in range(0, len(train), batch_size):
+                b = train[perm[s:s + batch_size]]
+                h, r, t = b[:, 0], b[:, 1], b[:, 2]
+                B = len(b)
+                pos = self.score(h, r, t)
+                negs = torch.from_numpy(sampler.sample(b.numpy(), k=num_neg)).long()
+                hn, rn, tn = negs[..., 0], negs[..., 1], negs[..., 2]
+                neg = self.score(hn.reshape(-1), rn.reshape(-1), tn.reshape(-1)).view(B, num_neg)
+                w = torch.softmax(adv_temp * neg, dim=1).detach()
+                loss = -F.logsigmoid(pos).mean() - (w * F.logsigmoid(-neg)).sum(1).mean()
+                opt.zero_grad()
+                loss.backward()
+                opt.step()
+                total += loss.item() * B
+            if ep % eval_every == 0 or ep == epochs:
+                self.eval()
+                res = evaluate_ranking(self.make_score_all_tails(), val, known, self.N)
+                log(f"epoch {ep:4d} | loss {total / len(train):.4f} | val MRR {res['MRR']:.4f} "
+                    f"H@10 {res['Hits@10']:.4f}")
+                if res["MRR"] > best_mrr:
+                    best_mrr, best_ep, best_state = res["MRR"], ep, copy.deepcopy(self.state_dict())
+                elif patience and (ep - best_ep) >= patience * eval_every:
+                    log(f"early stop at epoch {ep}")
+                    break
+        self.load_state_dict(best_state)
+        self.eval()
+        log(f"best epoch {best_ep} (val MRR {best_mrr:.4f})")
+        return best_ep, best_mrr
+
+
+class CompGCNBaseline(nn.Module):
+    """CompGCN encoder + RotatE/DistMult decoder baseline on the shared runner."""
+
+    def __init__(self, data: dict, emb_dim: int = 64, hidden_dim: int = 128, out_dim: int = 128,
+                 num_layers: int = 2, comp_op: str = "sub", dropout: float = 0.2,
+                 decoder: str = "rotate", gamma: float = 6.0):
+        super().__init__()
+        from src.encoder.compgcn import CompGCNEncoder
+        from src.encoder.node_features import NodeFeatures
+        from src.model.decoder import RotatEDecoder
+
+        self.N = data["meta"]["num_entities"]
+        R = data["meta"]["num_relations"]
+        self.register_buffer("edge_index", data["edge_index"])
+        self.register_buffer("edge_type", data["edge_type"])
+        self.node_features = NodeFeatures(data["node_types"], emb_dim=emb_dim)
+        self.encoder = CompGCNEncoder(
+            in_dim=self.node_features.out_dim,
+            hidden_dim=hidden_dim,
+            out_dim=out_dim,
+            num_base_relations=R,
+            comp_op=comp_op,
+            dropout=dropout,
+            num_layers=num_layers,
+        )
+        self.decoder_type = decoder.lower()
+        if self.decoder_type == "rotate":
+            self.decoder = RotatEDecoder(num_base_relations=R, dim=out_dim, gamma=gamma)
+        else:
+            self.rel = nn.Parameter(torch.empty(R, out_dim))
+            nn.init.xavier_uniform_(self.rel)
+
+    def encode(self, edge_index=None, edge_type=None):
+        ei = self.edge_index if edge_index is None else edge_index
+        et = self.edge_type if edge_type is None else edge_type
+        h, _ = self.encoder(self.node_features(), ei, et)
+        return h
+
+    def _score(self, z, h, r, t):
+        if self.decoder_type == "rotate":
+            return self.decoder.score(z, h, r, t)
+        return (z[h] * self.rel[r] * z[t]).sum(-1)
+
+    @torch.no_grad()
+    def make_score_all_tails(self):
+        self.eval()
+        z = self.encode()
+        if self.decoder_type == "rotate":
+            return lambda h, r: self.decoder.score_all_tails(z, h, r, chunk_size=64)
+        return lambda h, r: (z[h] * self.rel[r]) @ z.T
+
+    @torch.no_grad()
+    def score_triples(self, triples: torch.Tensor) -> torch.Tensor:
+        self.eval()
+        z = self.encode()
+        return self._score(z, triples[:, 0], triples[:, 1], triples[:, 2])
+
+    def fit(self, data: dict, epochs=100, lr=1e-3, num_neg=16, batch_size=2048, adv_temp=1.0,
+            eval_every=5, seed=42, weight_decay=1e-4, hide_batch_edges=True, patience=0, log=print):
+        torch.manual_seed(seed)
+        train, val = data["train"], data["val"]
+        n = len(train)
+        assert self.edge_index.size(1) == 2 * n, "graph must be train edges + inverses"
+        tid = torch.arange(n).repeat(2)
+        known = torch.cat([data["train"], data["val"], data["test"]])
+        sampler = UniformNegativeSampler(known.numpy(), self.N, data["meta"]["num_relations"], seed=seed)
+        opt = torch.optim.AdamW(self.parameters(), lr=lr, weight_decay=weight_decay)
+        best_mrr, best_state, best_ep = -1.0, None, 0
+
+        for ep in range(1, epochs + 1):
+            self.train()
+            perm = torch.randperm(n)
+            total = 0.0
+            for s in range(0, n, batch_size):
+                idx = perm[s:s + batch_size]
+                b = train[idx]
+                h, r, t = b[:, 0], b[:, 1], b[:, 2]
+                B = len(b)
+                if hide_batch_edges:
+                    drop = torch.zeros(n, dtype=torch.bool)
+                    drop[idx] = True
+                    keep = ~drop[tid]
+                    z = self.encode(self.edge_index[:, keep], self.edge_type[keep])
+                else:
+                    z = self.encode()
+                pos = self._score(z, h, r, t)
+                negs = torch.from_numpy(sampler.sample(b.numpy(), k=num_neg)).long()
+                hn, rn, tn = negs[..., 0], negs[..., 1], negs[..., 2]
+                neg = self._score(z, hn.reshape(-1), rn.reshape(-1), tn.reshape(-1)).view(B, num_neg)
+                w = torch.softmax(adv_temp * neg, dim=1).detach()
+                loss = -F.logsigmoid(pos).mean() - (w * F.logsigmoid(-neg)).sum(1).mean()
+                opt.zero_grad()
+                loss.backward()
+                opt.step()
+                total += loss.item() * B
+            if ep % eval_every == 0 or ep == epochs:
+                res = evaluate_ranking(self.make_score_all_tails(), val, known, self.N)
+                log(f"epoch {ep:4d} | loss {total / n:.4f} | val MRR {res['MRR']:.4f} "
+                    f"H@10 {res['Hits@10']:.4f}")
+                if res["MRR"] > best_mrr:
+                    best_mrr, best_ep, best_state = res["MRR"], ep, copy.deepcopy(self.state_dict())
+                elif patience and (ep - best_ep) >= patience * eval_every:
+                    log(f"early stop at epoch {ep}")
+                    break
         self.load_state_dict(best_state)
         self.eval()
         log(f"best epoch {best_ep} (val MRR {best_mrr:.4f})")
