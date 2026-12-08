@@ -75,8 +75,9 @@ class RotatEBaseline(nn.Module):
 
     # ---- training ---------------------------------------------------------------
     def fit(self, data: dict, epochs=200, lr=1e-3, num_neg=16, batch_size=1024,
-            adv_temp=1.0, eval_every=10, seed=42, log=print):
-        """Self-adversarial negative sampling. Picks the epoch with the best VAL MRR."""
+            adv_temp=1.0, eval_every=10, seed=42, patience=0, log=print):
+        """Self-adversarial negative sampling. Picks the epoch with the best VAL MRR.
+        patience > 0: stop after that many evaluations without a val-MRR improvement."""
         torch.manual_seed(seed)
         train, val = data["train"], data["val"]
         known = torch.cat([data["train"], data["val"], data["test"]])
@@ -109,6 +110,9 @@ class RotatEBaseline(nn.Module):
                     f"H@10 {res['Hits@10']:.4f}")
                 if res["MRR"] > best_mrr:
                     best_mrr, best_ep, best_state = res["MRR"], ep, copy.deepcopy(self.state_dict())
+                elif patience and (ep - best_ep) >= patience * eval_every:
+                    log(f"early stop at epoch {ep}")
+                    break
         self.load_state_dict(best_state)
         self.eval()
         log(f"best epoch {best_ep} (val MRR {best_mrr:.4f})")
@@ -204,7 +208,7 @@ class RGCNDistMultBaseline(nn.Module):
         return self._score(z, self.rel, triples[:, 0], triples[:, 1], triples[:, 2])
 
     def fit(self, data, epochs=100, lr=1e-3, num_neg=16, batch_size=2048, adv_temp=1.0,
-            eval_every=5, seed=42, weight_decay=1e-5, log=print):
+            eval_every=5, seed=42, weight_decay=1e-5, patience=0, log=print):
         torch.manual_seed(seed)
         train, val = data["train"], data["val"]
         n = len(train)
@@ -244,6 +248,9 @@ class RGCNDistMultBaseline(nn.Module):
                     f"H@10 {res['Hits@10']:.4f}")
                 if res["MRR"] > best_mrr:
                     best_mrr, best_ep, best_state = res["MRR"], ep, copy.deepcopy(self.state_dict())
+                elif patience and (ep - best_ep) >= patience * eval_every:
+                    log(f"early stop at epoch {ep}")
+                    break
         self.load_state_dict(best_state)
         self.eval()
         log(f"best epoch {best_ep} (val MRR {best_mrr:.4f})")
@@ -292,7 +299,7 @@ class TransEBaseline(nn.Module):
         return self.score(triples[:, 0], triples[:, 1], triples[:, 2])
 
     def fit(self, data: dict, epochs=200, lr=1e-3, num_neg=16, batch_size=1024,
-            adv_temp=1.0, eval_every=10, seed=42, weight_decay=0.0, log=print):
+            adv_temp=1.0, eval_every=10, seed=42, weight_decay=0.0, patience=0, log=print):
         torch.manual_seed(seed)
         train, val = data["train"], data["val"]
         known = torch.cat([data["train"], data["val"], data["test"]])
@@ -325,6 +332,9 @@ class TransEBaseline(nn.Module):
                     f"H@10 {res['Hits@10']:.4f}")
                 if res["MRR"] > best_mrr:
                     best_mrr, best_ep, best_state = res["MRR"], ep, copy.deepcopy(self.state_dict())
+                elif patience and (ep - best_ep) >= patience * eval_every:
+                    log(f"early stop at epoch {ep}")
+                    break
         self.load_state_dict(best_state)
         self.eval()
         log(f"best epoch {best_ep} (val MRR {best_mrr:.4f})")
@@ -364,7 +374,7 @@ class ComplExBaseline(nn.Module):
         return self.score(triples[:, 0], triples[:, 1], triples[:, 2])
 
     def fit(self, data: dict, epochs=200, lr=1e-3, num_neg=16, batch_size=1024,
-            adv_temp=1.0, weight_decay=1e-4, eval_every=10, seed=42, log=print):
+            adv_temp=1.0, weight_decay=1e-4, eval_every=10, seed=42, patience=0, log=print):
         torch.manual_seed(seed)
         train, val = data["train"], data["val"]
         known = torch.cat([data["train"], data["val"], data["test"]])
@@ -397,6 +407,9 @@ class ComplExBaseline(nn.Module):
                     f"H@10 {res['Hits@10']:.4f}")
                 if res["MRR"] > best_mrr:
                     best_mrr, best_ep, best_state = res["MRR"], ep, copy.deepcopy(self.state_dict())
+                elif patience and (ep - best_ep) >= patience * eval_every:
+                    log(f"early stop at epoch {ep}")
+                    break
         self.load_state_dict(best_state)
         self.eval()
         log(f"best epoch {best_ep} (val MRR {best_mrr:.4f})")
@@ -461,7 +474,7 @@ class CompGCNBaseline(nn.Module):
         return self._score(z, triples[:, 0], triples[:, 1], triples[:, 2])
 
     def fit(self, data: dict, epochs=100, lr=1e-3, num_neg=16, batch_size=2048, adv_temp=1.0,
-            eval_every=5, seed=42, weight_decay=1e-4, hide_batch_edges=True, log=print):
+            eval_every=5, seed=42, weight_decay=1e-4, hide_batch_edges=True, patience=0, log=print):
         torch.manual_seed(seed)
         train, val = data["train"], data["val"]
         n = len(train)
@@ -504,6 +517,9 @@ class CompGCNBaseline(nn.Module):
                     f"H@10 {res['Hits@10']:.4f}")
                 if res["MRR"] > best_mrr:
                     best_mrr, best_ep, best_state = res["MRR"], ep, copy.deepcopy(self.state_dict())
+                elif patience and (ep - best_ep) >= patience * eval_every:
+                    log(f"early stop at epoch {ep}")
+                    break
         self.load_state_dict(best_state)
         self.eval()
         log(f"best epoch {best_ep} (val MRR {best_mrr:.4f})")

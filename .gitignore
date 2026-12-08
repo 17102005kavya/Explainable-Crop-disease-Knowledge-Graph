@@ -9,3 +9,5 @@ results/*.pt
 results/checkpoints/
 data/raw/
 data/processed/
+results/cache/
+results/logs/
