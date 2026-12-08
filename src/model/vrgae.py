@@ -35,13 +35,20 @@ class VRGAE(nn.Module):
         # 1. Node features (type features + entity embedding)
         emb_dim = enc_cfg.get("emb_dim", 64)
         self.node_features = NodeFeatures(node_types, emb_dim=emb_dim)
+        emb_init_bound = enc_cfg.get("emb_init_bound")
+        if emb_init_bound is not None:
+            nn.init.uniform_(self.node_features.emb.weight, -float(emb_init_bound), float(emb_init_bound))
 
-        # 2. R-GCN Encoder
+        # 2. Encoder (R-GCN default; extended in Phase 2)
         hidden_dim = enc_cfg.get("hidden_dim", 128)
         out_dim = enc_cfg.get("out_dim", 128)
         num_relations = enc_cfg.get("num_relations", 12)
         num_bases = enc_cfg.get("num_bases", 4)
         dropout = enc_cfg.get("dropout", 0.2)
+        num_layers = enc_cfg.get("num_layers", 2)
+        skip_cfg = enc_cfg.get("skip_connection", False)
+        self.raw_emb_skip = (skip_cfg == "raw_emb")
+        encoder_skip = bool(skip_cfg) and not self.raw_emb_skip
 
         self.encoder = RGCNEncoder(
             in_dim=self.node_features.out_dim,
@@ -50,26 +57,51 @@ class VRGAE(nn.Module):
             num_relations=num_relations,
             num_bases=num_bases,
             dropout=dropout,
+            num_layers=num_layers,
+            skip_connection=encoder_skip,
         )
+        if self.raw_emb_skip and emb_dim != out_dim:
+            self.raw_skip_proj = nn.Linear(emb_dim, out_dim)
+        else:
+            self.raw_skip_proj = None
 
         # 3. Variational Latent Layer
         latent_dim = lat_cfg.get("latent_dim", out_dim)
-        self.latent = VariationalLatent(in_dim=out_dim, latent_dim=latent_dim)
+        self.latent = VariationalLatent(
+            in_dim=out_dim,
+            latent_dim=latent_dim,
+            deterministic=bool(lat_cfg.get("deterministic", False)),
+            logvar_init_bias=float(lat_cfg.get("logvar_init_bias", 0.0)),
+            identity_init_mu=bool(lat_cfg.get("identity_init_mu", False)),
+        )
 
         # 4. Decoder (RotatE or ComplEx, configurable)
         num_base_relations = dec_cfg.get("num_base_relations", 6)
         gamma = float(dec_cfg.get("gamma", 6.0))
+        trainable_gamma = bool(dec_cfg.get("trainable_gamma", False))
+        rel_init_mode = dec_cfg.get("rel_init_mode", "uniform_2pi")
         decoder_type = model_cfg.get("decoder", "rotate").lower()
 
         if decoder_type == "complex":
             self.decoder = ComplExDecoder(num_base_relations=num_base_relations, dim=latent_dim)
         else:
-            self.decoder = RotatEDecoder(num_base_relations=num_base_relations, dim=latent_dim, gamma=gamma)
+            self.decoder = RotatEDecoder(
+                num_base_relations=num_base_relations,
+                dim=latent_dim,
+                gamma=gamma,
+                trainable_gamma=trainable_gamma,
+                rel_init_mode=rel_init_mode,
+            )
 
     def encode(self, edge_index: torch.Tensor, edge_type: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Forward pass through encoder and variational latent layer -> (z, mu, logvar)."""
         x = self.node_features()
         H = self.encoder(x, edge_index, edge_type)
+        if self.raw_emb_skip:
+            x0 = self.node_features.emb.weight
+            if self.raw_skip_proj is not None:
+                x0 = self.raw_skip_proj(x0)
+            H = H + x0
         z, mu, logvar = self.latent(H)
         return z, mu, logvar
 
@@ -122,9 +154,7 @@ class VRGAE(nn.Module):
         """Return the shared scorer: score_all_tails(h[B], r[B]) -> [B, N], in eval mode with z = mu."""
         self.eval()
         with torch.no_grad():
-            x = self.node_features()
-            H = self.encoder(x, edge_index, edge_type)
-            _, mu, _ = self.latent(H)
+            _, mu, _ = self.encode(edge_index, edge_type)
             z_eval = mu
 
         def scorer_fn(h: torch.Tensor, r: torch.Tensor) -> torch.Tensor:

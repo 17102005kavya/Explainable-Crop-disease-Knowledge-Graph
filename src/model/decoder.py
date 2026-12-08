@@ -82,7 +82,8 @@ class RotatEDecoder(nn.Module):
     Supports inverse relations: theta_inv = -theta_base.
     """
 
-    def __init__(self, num_base_relations: int = 6, dim: int = 128, gamma: float = 6.0, epsilon: float = 2.0):
+    def __init__(self, num_base_relations: int = 6, dim: int = 128, gamma: float = 6.0,
+                 epsilon: float = 2.0, trainable_gamma: bool = False, rel_init_mode: str = "uniform_2pi"):
         super().__init__()
         if dim % 2 != 0:
             raise ValueError(f"Embedding dimension {dim} must be even for complex RotatE decoder.")
@@ -90,16 +91,23 @@ class RotatEDecoder(nn.Module):
         self.num_base_relations = num_base_relations
         self.dim = dim
         self.k = dim // 2  # Number of complex dimensions
-        self.gamma = gamma
+        self.trainable_gamma = trainable_gamma
+        self.rel_init_mode = rel_init_mode
+        if trainable_gamma:
+            self.gamma = nn.Parameter(torch.tensor(float(gamma)))
+        else:
+            self.gamma = float(gamma)
         self.epsilon = epsilon
 
-        # Relation rotation angles in radians: theta_r in [0, 2*pi)
+        # Relation rotation angles in radians: theta_r in [0, 2*pi) or [-pi, pi)
         self.rel_theta = nn.Embedding(num_base_relations, self.k)
         self.reset_parameters()
 
     def reset_parameters(self) -> None:
-        # Initialize angles uniformly over [0, 2*pi)
-        nn.init.uniform_(self.rel_theta.weight, a=0.0, b=2.0 * math.pi)
+        if self.rel_init_mode == "signed_pi":
+            nn.init.uniform_(self.rel_theta.weight, a=-math.pi, b=math.pi)
+        else:
+            nn.init.uniform_(self.rel_theta.weight, a=0.0, b=2.0 * math.pi)
 
     def get_relation_rotation(self, r: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         """Obtain real and imaginary rotation factors cos(theta) and sin(theta).

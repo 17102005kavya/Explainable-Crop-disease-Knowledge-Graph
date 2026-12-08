@@ -20,7 +20,8 @@ sys.path.insert(0, str(ROOT))
 
 from src.data.loader import load_processed                                   # noqa: E402
 from src.eval.baselines import (PopularityBaseline, RotatEBaseline,           # noqa: E402
-                                RGCNDistMultBaseline)
+                                RGCNDistMultBaseline, TransEBaseline,
+                                ComplExBaseline, CompGCNBaseline)
 from src.eval.evaluator import evaluate_ranking, evaluate_auc                 # noqa: E402
 from src.eval.repro_utils import compare_rows, git_commit, latest_logged_rows   # noqa: E402
 from src.eval.provenance import (data_fingerprint, environment_identity,      # noqa: E402
@@ -52,8 +53,14 @@ def build_and_fit(cfg: dict, d: dict):
         return PopularityBaseline(d["train"], N, R), {}
     if name == "rotate":
         model = RotatEBaseline(N, R, **p)
+    elif name == "transe":
+        model = TransEBaseline(N, R, **p)
+    elif name == "complex":
+        model = ComplExBaseline(N, R, **p)
     elif name == "rgcn_distmult":
         model = RGCNDistMultBaseline(d, **p)
+    elif name == "compgcn":
+        model = CompGCNBaseline(d, **p)
     else:
         raise SystemExit(f"model '{name}' is not supported yet (vrgae is plugged in later)")
     best_ep, best_val = model.fit(d, seed=seed, **tr)
