@@ -1,5 +1,5 @@
 """Owner: Person 2 (Part B). Node features = fixed entity-type vector + learnable embedding
-(+ optional fixed text features of the entity name, Phase 3)."""
+(+ optional fixed text features of the entity name)."""
 from typing import Optional
 
 import torch

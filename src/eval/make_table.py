@@ -6,7 +6,7 @@ mean ± std (sample std, ddof=1) over those seeds and the number of seeds. Valid
 
 Usage:
     python src/eval/make_table.py                                   # every config with test runs
-    python src/eval/make_table.py --seeds 42 43 44 45 46 --configs configs/rotate.yaml configs/vrgae.yaml
+    python src/eval/make_table.py --seeds 42 43 44 45 46 --configs configs/baselines/rotate.yaml configs/model/vrgae.yaml
 """
 import argparse
 import csv
@@ -28,7 +28,7 @@ NAMES = {
     "compgcn": "CompGCN + RotatE",
     "vrgae": "VRGAE-lite (Phase I recipe)",
     "vrgae_checkpoint": "VRGAE-lite (as trained by Person 3)",
-    "vrgae_recipe": "VRGAE, fixed recipe (Phase 1)",
+    "vrgae_recipe": "VRGAE, fixed recipe",
     "vrgae_full": "VRGAE full (dual + AVFF, hand-tuned)",
     "vrgae_ga_best": "VRGAE full (GA-tuned, final)",
     "ensemble_rotate_vrgae": "Ensemble RotatE + VRGAE (val-weighted)",

@@ -294,7 +294,7 @@ def test_vrgae_on_cropdp_dataset():
     import yaml
     from src.data.loader import load_processed
 
-    with open("configs/default.yaml", "r", encoding="utf-8") as f:
+    with open("configs/model/default.yaml", "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
     data = load_processed("data/processed")

@@ -187,7 +187,7 @@ def main() -> int:
         checkpoint_dir = temp_dir / "checkpoints"
         command = [
             sys.executable,
-            str(ROOT / "src" / "eval" / "run_experiment.py"),
+            str(ROOT / "src" / "experiments" / "run_experiment.py"),
             "--config",
             str(config_path),
             "--output-csv",

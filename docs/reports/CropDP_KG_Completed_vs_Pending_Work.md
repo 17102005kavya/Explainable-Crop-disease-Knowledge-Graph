@@ -61,7 +61,7 @@ Do not treat “implemented” or “recorded” as equivalent to “tested” o
 ### Remaining
 
 - Dataset-backed tests, training logs, and checkpoints are absent.
-- The selected P2 tuning values described in CSV notes do not match `configs/rgcn_distmult.yaml`.
+- The selected P2 tuning values described in CSV notes do not match `configs/baselines/rgcn_distmult.yaml`.
 - The P4 R-GCN baseline uses a separate `RGCNEncoderLite` implementation.
 - Standalone validation ranking does not average ties like the shared evaluator.
 

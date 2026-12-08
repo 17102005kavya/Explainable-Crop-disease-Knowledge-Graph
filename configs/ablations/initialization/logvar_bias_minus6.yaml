@@ -28,5 +28,5 @@ training:
 eval_chunk: 32
 latent:
   logvar_init_bias: -6.0
-notes: 'phase1 one-factor ablation vs configs/vrgae.yaml: logvar head bias initialised
+notes: 'one-factor ablation vs configs/model/vrgae.yaml: logvar head bias initialised
   to -6 (posterior std 0.05 at init)'

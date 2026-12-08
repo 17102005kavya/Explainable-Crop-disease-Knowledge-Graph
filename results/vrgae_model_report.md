@@ -162,7 +162,7 @@ from src.data.loader import load_processed
 from src.model.vrgae import VRGAE
 
 # 1. Load config and processed dataset
-with open("configs/default.yaml", "r") as f:
+with open("configs/model/default.yaml", "r") as f:
     cfg = yaml.safe_load(f)
 
 data = load_processed("data/processed")

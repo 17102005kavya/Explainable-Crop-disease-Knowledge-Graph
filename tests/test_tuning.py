@@ -1,4 +1,4 @@
-"""Phase 4: search space and genetic algorithm."""
+"""Search space and genetic algorithm."""
 import math
 
 from src.tuning.ga import GeneticAlgorithm

@@ -55,7 +55,7 @@ Static findings:
 | `src/model/train_models.py` | `UniformNegativeSampler` | Full train graph | Separate full-batch path; not the selected comparison recipe. |
 | `src/eval/vrgae_adapter.py` | `UniformNegativeSampler` | Hides current batch edges | Shared evaluator on full validation split; AdamW. |
 | `src/eval/baselines.py` RotatE/R-GCN+DistMult | `UniformNegativeSampler` | R-GCN baseline masks current batch edges; plain RotatE has no graph | Shared evaluator and full validation model selection. |
-| `src/eval/run_experiment.py` | Delegates to model implementation | Model-dependent | Shared evaluator for final test ranking; fixed negatives for AUC. |
+| `src/experiments/run_experiment.py` | Delegates to model implementation | Model-dependent | Shared evaluator for final test ranking; fixed negatives for AUC. |
 
 Protocol v2 is the selected main comparison because it standardizes the negative
 sampler, ranking evaluator, tie handling, and validation selection for the runner

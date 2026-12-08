@@ -67,7 +67,7 @@ The claimed data counts in `README.md` (11,417 entities, 6 relations, 19,422 tri
 - `src/encoder/train_encoder.py`: standalone DistMult-scored training path with BCE, validation ranking, and best-validation-MRR checkpoint saving.
 - `src/encoder/tune_baseline.py`: staged baseline tuning code; `results.csv` includes multiple recorded settings and seeds.
 
-The independent result records are not accompanied by corresponding logs or checkpoints in this checkout. The final P4 configuration in `configs/rgcn_distmult.yaml` also differs from the P2 tuning winner described in CSV notes. Additionally, P4's `RGCNEncoderLite` is a separate encoder implementation, so its baseline results should not be described as the same encoder implementation used by VRGAE.
+The independent result records are not accompanied by corresponding logs or checkpoints in this checkout. The final P4 configuration in `configs/baselines/rgcn_distmult.yaml` also differs from the P2 tuning winner described in CSV notes. Additionally, P4's `RGCNEncoderLite` is a separate encoder implementation, so its baseline results should not be described as the same encoder implementation used by VRGAE.
 
 The older encoder records were produced before the v2 comparison. Protocol v2 uses
 the shared evaluator, average tie ranks, filtered negative sampler, and full
@@ -86,7 +86,7 @@ The model and unit/integration test code exist. This review did not execute thos
 
 ## 6. Evaluation and baselines — Person 4
 
-`src/eval/evaluator.py` provides filtered tail ranking, average tie ranks, micro metrics, per-relation metrics, unweighted macro metrics, and AUC. `src/eval/run_experiment.py` calls the shared evaluator for test ranking and uses fixed negatives for AUC. `src/eval/make_table.py` assembles the table from CSV run groups.
+`src/eval/evaluator.py` provides filtered tail ranking, average tie ranks, micro metrics, per-relation metrics, unweighted macro metrics, and AUC. `src/experiments/run_experiment.py` calls the shared evaluator for test ranking and uses fixed negatives for AUC. `src/eval/make_table.py` assembles the table from CSV run groups.
 
 The repository has code for popularity, plain RotatE, R-GCN+DistMult, and a no-graph
 DistMult ablation. Protocol v2 uses `UniformNegativeSampler` for baseline and

@@ -22,14 +22,14 @@ def test_latest_logged_rows_picks_newest_run_for_same_config_and_seed(tmp_path):
     p = tmp_path / "results.csv"
     rows = []
     for rid, mrr in [("rotate-s42-20261018100000", "0.10"), ("rotate-s42-20261019100000", "0.20")]:
-        rows += [_row(rid, "configs/rotate.yaml", 42, "overall", mrr), _row(rid, "configs/rotate.yaml", 42, "Damage", mrr)]
-    rows.append(_row("rotate-s7-20261020100000", "configs/rotate.yaml", 7, "overall", "0.99"))       # other seed
-    rows.append(_row("popularity-s42-20261020100000", "configs/popularity.yaml", 42, "overall", "0.50"))  # other config
-    rows.append(_row("legacy_run", "configs/rotate.yaml", 42, "all", "0.01"))                       # legacy: no 'overall'
+        rows += [_row(rid, "configs/baselines/rotate.yaml", 42, "overall", mrr), _row(rid, "configs/baselines/rotate.yaml", 42, "Damage", mrr)]
+    rows.append(_row("rotate-s7-20261020100000", "configs/baselines/rotate.yaml", 7, "overall", "0.99"))       # other seed
+    rows.append(_row("popularity-s42-20261020100000", "configs/baselines/popularity.yaml", 42, "overall", "0.50"))  # other config
+    rows.append(_row("legacy_run", "configs/baselines/rotate.yaml", 42, "all", "0.01"))                       # legacy: no 'overall'
     _write(p, rows)
-    got = latest_logged_rows(p, "configs\\rotate.yaml", 42)                                          # backslashes are normalised
+    got = latest_logged_rows(p, "configs\\baselines\\rotate.yaml", 42)                                          # backslashes are normalised
     assert got["overall"]["MRR"] == "0.20" and set(got) == {"overall", "Damage"}
-    assert latest_logged_rows(p, "configs/vrgae.yaml", 42) == {}
+    assert latest_logged_rows(p, "configs/model/vrgae.yaml", 42) == {}
 
 
 def test_compare_rows_tolerance():

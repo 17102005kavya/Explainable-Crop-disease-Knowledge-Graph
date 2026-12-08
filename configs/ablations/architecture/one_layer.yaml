@@ -10,7 +10,7 @@ encoder:
   num_relations: 12
   num_bases: 4
   dropout: 0.2
-  emb_init_bound: 0.125
+  num_layers: 1
 decoder:
   num_base_relations: 6
   gamma: 6.0
@@ -27,5 +27,4 @@ training:
   kl_warmup: 20
   eval_every: 5
 eval_chunk: 32
-notes: 'phase1 one-factor ablation vs configs/vrgae.yaml: entity embeddings initialised
-  U(-0.125, 0.125) like RotatE'
+notes: 'one-factor ablation vs configs/model/vrgae.yaml: 1-layer R-GCN encoder'

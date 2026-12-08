@@ -19,13 +19,12 @@ training:
   epochs: 100
   lr: 0.001
   weight_decay: 0.0001
-  num_neg: 16
+  num_neg: 64
   batch_size: 2048
-  adv_temp: 1.0
+  adv_temp: 0.5
   kl_weight: 0.001
   kl_warmup: 20
   eval_every: 5
-  deterministic: true
 eval_chunk: 32
-notes: 'phase1 one-factor ablation vs configs/vrgae.yaml: deterministic latent (no
-  KL, z = mu)'
+notes: 'one-factor ablation vs configs/model/vrgae.yaml: self-adversarial loss, 64
+  negatives, temperature 0.5'

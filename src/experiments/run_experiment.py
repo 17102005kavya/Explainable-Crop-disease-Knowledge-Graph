@@ -2,7 +2,7 @@
 append rows to results/results.csv (one row per relation + overall + macro).
 
 Usage (from the repo root):
-    python src/eval/run_experiment.py --config configs/rotate.yaml
+    python src/experiments/run_experiment.py --config configs/baselines/rotate.yaml
 Validation is used only to pick the best epoch; the logged numbers are TEST numbers.
 """
 import argparse
@@ -52,7 +52,7 @@ def build_and_fit(cfg: dict, d: dict):
     if name == "popularity":
         return PopularityBaseline(d["train"], N, R), {}
     if name == "ensemble":
-        from src.eval.ensemble import build_ensemble      # combines already-trained runs
+        from src.experiments.ensemble import build_ensemble      # combines already-trained runs
         return build_ensemble(cfg, d)
     if name == "rotate":
         model = RotatEBaseline(N, R, **p)
@@ -239,7 +239,7 @@ def main() -> None:
     d = load_processed(str(data_dir))
     d["data_dir"] = str(data_dir)
     neg_variant = cfg.get("eval_negatives", "uniform")
-    if neg_variant == "typed":       # optional type-constrained AUC negatives (Phase 5); originals untouched
+    if neg_variant == "typed":       # optional type-constrained AUC negatives (data audit); originals untouched
         import numpy as np
         for split in ("val", "test"):
             d[f"{split}_neg"] = torch.from_numpy(np.load(data_dir / f"{split}_neg_typed.npy"))

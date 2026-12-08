@@ -1,10 +1,10 @@
 """Run many configs/seeds through the shared runner in parallel (CPU).
 
 Usage:
-    python src/eval/run_queue.py configs/phase1/*.yaml --eval-split val --workers 4 --threads 3
-    python src/eval/run_queue.py configs/rotate.yaml configs/vrgae.yaml --seeds 42 43 44 45 46
+    python src/experiments/run_queue.py configs/ablations/**/*.yaml --eval-split val --workers 4 --threads 3
+    python src/experiments/run_queue.py configs/baselines/rotate.yaml configs/model/vrgae.yaml --seeds 42 43 44 45 46
 
-Every job is `python src/eval/run_experiment.py --config C --seed S --eval-split X`, so all rows go
+Every job is `python src/experiments/run_experiment.py --config C --seed S --eval-split X`, so all rows go
 through the same provenance mechanism. Logs: results/logs/<stem>-<split>-s<seed>.log.
 Refuses to start from a dirty source tree (runs would not be attributable to a commit) unless
 --allow-dirty is given.
@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT))
 def expand(patterns):
     out = []
     for pat in patterns:
-        hits = sorted(glob.glob(str(ROOT / pat))) or sorted(glob.glob(pat))
+        hits = sorted(glob.glob(str(ROOT / pat), recursive=True)) or sorted(glob.glob(pat, recursive=True))
         if not hits:
             raise SystemExit(f"no config matches {pat}")
         out += [Path(h) for h in hits]
@@ -36,7 +36,7 @@ def run_job(cfg: Path, seed, split: str, threads: int, extra) -> tuple:
     logs = ROOT / "results" / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     tag = f"{cfg.stem}-{split}" + (f"-s{seed}" if seed is not None else "")
-    cmd = [sys.executable, "-W", "ignore", str(ROOT / "src" / "eval" / "run_experiment.py"),
+    cmd = [sys.executable, "-W", "ignore", str(ROOT / "src" / "experiments" / "run_experiment.py"),
            "--config", str(cfg.relative_to(ROOT) if cfg.is_relative_to(ROOT) else cfg),
            "--eval-split", split] + (["--seed", str(seed)] if seed is not None else []) + list(extra)
     env = dict(os.environ, OMP_NUM_THREADS=str(threads), MKL_NUM_THREADS=str(threads),

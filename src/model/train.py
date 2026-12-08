@@ -54,7 +54,7 @@ def evaluate_vrgae_filtered_tail(
 
 
 def train_vrgae(
-    config_path: str = "configs/default.yaml",
+    config_path: str = "configs/model/default.yaml",
     epochs: Optional[int] = None,
     eval_every: Optional[int] = None,
     num_neg: Optional[int] = None,
@@ -201,7 +201,7 @@ def train_vrgae(
     return model, latest_metrics
 
 
-def main(config_path: str = "configs/default.yaml") -> None:
+def main(config_path: str = "configs/model/default.yaml") -> None:
     parser = argparse.ArgumentParser(description="Person 3 VRGAE Training")
     parser.add_argument("--config", default=config_path, help="Path to YAML configuration")
     parser.add_argument("--epochs", type=int, default=None, help="Override number of training epochs")

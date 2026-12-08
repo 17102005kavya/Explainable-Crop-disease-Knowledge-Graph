@@ -1,8 +1,8 @@
 """Stage-1 GA over the VRGAE predictor's hyperparameters (validation fitness J1 only).
 
 Usage:
-    python src/tuning/run_ga.py --base configs/vrgae_recipe.yaml --pop 8 --gens 5 --epochs 30 \
-        --workers 4 --threads 3 --out configs/vrgae_ga_best.yaml
+    python src/tuning/run_ga.py --base configs/model/vrgae_recipe.yaml --pop 8 --gens 5 --epochs 30 \
+        --workers 4 --threads 3 --out configs/model/vrgae_ga_best.yaml
 
 * Every individual is trained with the same shortened budget (--epochs, --eval-every).
 * The hand-tuned base config is evaluated with that same budget and logged as generation -1
@@ -55,7 +55,7 @@ def main():
     ap.add_argument("--threads", type=int, default=3)
     ap.add_argument("--weights", type=float, nargs=3, default=list(DEFAULT_WEIGHTS))
     ap.add_argument("--log", default="results/ga_log.csv")
-    ap.add_argument("--out", default="configs/vrgae_ga_best.yaml")
+    ap.add_argument("--out", default="configs/model/vrgae_ga_best.yaml")
     args = ap.parse_args()
 
     base_path = ROOT / args.base

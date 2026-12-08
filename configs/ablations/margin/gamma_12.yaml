@@ -26,4 +26,4 @@ training:
   kl_warmup: 20
   eval_every: 5
 eval_chunk: 32
-notes: 'phase1 one-factor ablation vs configs/vrgae.yaml: gamma 12'
+notes: 'one-factor ablation vs configs/model/vrgae.yaml: gamma 12'

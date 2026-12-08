@@ -7,7 +7,7 @@
     # 3) human-readable explanations of 10 correct, high-confidence test predictions
     python src/explain/run_explainer.py examples --checkpoint results/checkpoints/<run>.pt
 
-Explainer parameters are read from configs/explainer.yaml (written by `tune`) unless given.
+Explainer parameters are read from configs/model/explainer.yaml (written by `tune`) unless given.
 """
 import argparse
 import csv
@@ -24,14 +24,14 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from src.data.loader import load_processed                                      # noqa: E402
-from src.eval.checkpoints import resolve, scorer_from_checkpoint                   # noqa: E402
+from src.experiments.checkpoints import resolve, scorer_from_checkpoint                   # noqa: E402
 from src.eval.repro_utils import sha256_file                                       # noqa: E402
 from src.explain.explainer import EvidenceExplainer                                # noqa: E402
 from src.explain.metrics import aggregate, explanation_metrics, j2                 # noqa: E402
 from src.explain.subgraph import VRGAESubgraphScorer                               # noqa: E402
 from src.explain.tags import FactTagger                                            # noqa: E402
 
-EXPLAINER_CFG = ROOT / "configs" / "explainer.yaml"
+EXPLAINER_CFG = ROOT / "configs" / "model" / "explainer.yaml"
 DEFAULTS = {"tau_attn": 0.0, "b_size": 5, "n_perturb": 20, "mode": "auto",
             "j2": {"beta": 1.0, "gamma": 1.0, "lambda": 0.5}}
 

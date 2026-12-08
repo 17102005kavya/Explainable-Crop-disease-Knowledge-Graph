@@ -1,4 +1,4 @@
-"""Text features from entity names (Phase 3).
+"""Text features from entity names.
 
 No multilingual sentence-embedding model is available offline in this environment, so the
 fallback is used: character n-gram TF-IDF over the entity name (names are mostly Chinese, where

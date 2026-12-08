@@ -1,4 +1,4 @@
-"""Phase 6: evidence explainer — determinism, deletion monotonicity, exact subgraphs, metrics."""
+"""Evidence explainer — determinism, deletion monotonicity, exact subgraphs, metrics."""
 import pytest
 
 torch = pytest.importorskip("torch")

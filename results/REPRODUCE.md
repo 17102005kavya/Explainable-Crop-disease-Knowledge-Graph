@@ -26,14 +26,14 @@ CropDP-KG files in `data/raw/`:
 
 | Table row | Config | Needs |
 |---|---|---|
-| Popularity (sanity check) | `configs/popularity.yaml` | |
-| RotatE alone (baseline 1) | `configs/rotate.yaml` | |
-| R-GCN + DistMult (baseline 2) | `configs/rgcn_distmult.yaml` | |
-| DistMult, no graph (ablation) | `configs/distmult_nograph.yaml` | |
-| VRGAE, shared recipe | `configs/vrgae.yaml` | torch_geometric |
-| VRGAE as trained by Person 3 | `configs/vrgae_checkpoint.yaml` | `results/vrgae_checkpoint.pt` (not in Git) |
+| Popularity (sanity check) | `configs/baselines/popularity.yaml` | |
+| RotatE alone (baseline 1) | `configs/baselines/rotate.yaml` | |
+| R-GCN + DistMult (baseline 2) | `configs/baselines/rgcn_distmult.yaml` | |
+| DistMult, no graph (ablation) | `configs/baselines/distmult_nograph.yaml` | |
+| VRGAE, shared recipe | `configs/model/vrgae.yaml` | torch_geometric |
+| VRGAE as trained by Person 3 | `configs/model/vrgae_checkpoint.yaml` | `results/vrgae_checkpoint.pt` (not in Git) |
 
-    python src/eval/run_experiment.py --config configs/rotate.yaml      # trains, evaluates on TEST, appends rows
+    python src/experiments/run_experiment.py --config configs/baselines/rotate.yaml      # trains, evaluates on TEST, appends rows
     python src/eval/make_table.py                                        # prefers protocol-v2 rows
 
 For a new row with complete provenance, first verify its recorded inputs and then
@@ -42,7 +42,7 @@ rerun that specific run:
     python reproduce.py --run-id <run_id> --verify-only
     python reproduce.py --run-id <run_id> --tolerance 0.005
 
-The runner's `--check` option and `src/eval/reproduce.py` compare metrics only. They
+The runner's `--check` option and `src/experiments/check_reproducibility.py` compare metrics only. They
 do not validate source/data/checkpoint provenance. They write no results or
 checkpoints in check mode.
 

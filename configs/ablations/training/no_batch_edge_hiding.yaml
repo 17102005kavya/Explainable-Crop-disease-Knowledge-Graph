@@ -10,7 +10,6 @@ encoder:
   num_relations: 12
   num_bases: 4
   dropout: 0.2
-  num_layers: 1
 decoder:
   num_base_relations: 6
   gamma: 6.0
@@ -26,5 +25,7 @@ training:
   kl_weight: 0.001
   kl_warmup: 20
   eval_every: 5
+  hide_batch_edges: false
 eval_chunk: 32
-notes: 'phase1 one-factor ablation vs configs/vrgae.yaml: 1-layer R-GCN encoder'
+notes: 'one-factor ablation vs configs/model/vrgae.yaml: batch edges NOT hidden from
+  message passing'

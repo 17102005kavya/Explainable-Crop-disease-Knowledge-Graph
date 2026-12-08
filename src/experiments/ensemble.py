@@ -1,11 +1,11 @@
-"""Score ensemble of already-trained runner models (Phase 3c), weights chosen on VALIDATION MRR.
+"""Score ensemble of already-trained runner models, weights chosen on VALIDATION MRR.
 
 Config:
     model: ensemble
     seed: 42
     components:                       # each: {config: <yaml used by an earlier run>} or {checkpoint: <path>}
-      - {config: configs/rotate_long.yaml}
-      - {config: configs/vrgae_recipe.yaml}
+      - {config: configs/baselines/rotate_long.yaml}
+      - {config: configs/model/vrgae_recipe.yaml}
     weight_grid: [0.0, 0.1, ..., 1.0] # weight of component 0 (2 components) ; default 11 points
     per_relation: false               # true = choose a weight per relation (still on validation)
 
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import torch
 
-from src.eval.checkpoints import ROOT, resolve, scorer_from_checkpoint
+from src.experiments.checkpoints import ROOT, resolve, scorer_from_checkpoint
 from src.eval.evaluator import evaluate_ranking
 from src.eval.repro_utils import sha256_file
 

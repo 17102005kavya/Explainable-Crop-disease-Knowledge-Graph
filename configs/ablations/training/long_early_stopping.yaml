@@ -9,22 +9,23 @@ encoder:
   out_dim: 128
   num_relations: 12
   num_bases: 4
-  dropout: 0.0
+  dropout: 0.2
 decoder:
   num_base_relations: 6
   gamma: 6.0
 architecture:
   decoder: rotate
 training:
-  epochs: 100
+  epochs: 300
   lr: 0.001
-  weight_decay: 0.0
+  weight_decay: 0.0001
   num_neg: 16
   batch_size: 2048
   adv_temp: 1.0
   kl_weight: 0.001
   kl_warmup: 20
   eval_every: 5
+  patience: 8
 eval_chunk: 32
-notes: 'phase1 one-factor ablation vs configs/vrgae.yaml: dropout 0 and weight decay
-  0'
+notes: 'one-factor ablation vs configs/model/vrgae.yaml: longer training (300 epochs)
+  with early stopping (patience 8 evals)'

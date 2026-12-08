@@ -1,4 +1,4 @@
-"""Phase 5: data audit helpers (synthetic arrays) + assertions on the real processed data."""
+"""Data audit helpers (synthetic arrays) + assertions on the real processed data."""
 from pathlib import Path
 
 import numpy as np

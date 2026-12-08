@@ -12,19 +12,18 @@ encoder:
   dropout: 0.2
 decoder:
   num_base_relations: 6
-  gamma: 6.0
+  gamma: 24.0
 architecture:
   decoder: rotate
 training:
   epochs: 100
   lr: 0.001
   weight_decay: 0.0001
-  num_neg: 64
+  num_neg: 16
   batch_size: 2048
-  adv_temp: 0.5
+  adv_temp: 1.0
   kl_weight: 0.001
   kl_warmup: 20
   eval_every: 5
 eval_chunk: 32
-notes: 'phase1 one-factor ablation vs configs/vrgae.yaml: self-adversarial loss, 64
-  negatives, temperature 0.5'
+notes: 'one-factor ablation vs configs/model/vrgae.yaml: gamma 24'

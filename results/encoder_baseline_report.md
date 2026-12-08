@@ -46,7 +46,7 @@ Entities [11,417]
 
 ## 2. Training Procedure
 
-* **Configuration:** `configs/default.yaml`
+* **Configuration:** `configs/model/default.yaml`
   * Total Epochs: 50
   * Optimizer: Adam ($\text{lr} = 0.001$)
   * Loss Function: Binary Cross-Entropy with Logits (`nn.BCEWithLogitsLoss`)

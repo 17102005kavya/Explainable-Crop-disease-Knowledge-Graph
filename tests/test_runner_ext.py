@@ -1,4 +1,4 @@
-"""Phase 1/3/7 runner extensions: eval split, CSV lock, text features, ensemble, mean ± std tables."""
+"""Runner extensions: eval split, CSV lock, text features, ensemble, mean ± std tables."""
 import csv
 from pathlib import Path
 
@@ -9,7 +9,7 @@ torch = pytest.importorskip("torch")
 
 def test_evaluate_val_split_and_locked_append(tmp_path):
     from src.eval.baselines import PopularityBaseline
-    from src.eval.run_experiment import FIELDS, append_rows, evaluate_test
+    from src.experiments.run_experiment import FIELDS, append_rows, evaluate_test
     from tests.test_vrgae_adapter import _tiny_data
     d = _tiny_data()
     d["meta"]["relations"] = [f"r{i}" for i in range(6)]
@@ -45,7 +45,7 @@ def test_node_features_with_text_and_subset():
 
 
 def test_ensemble_weights_combine_standardised_scores():
-    from src.eval.ensemble import EnsembleScorer
+    from src.experiments.ensemble import EnsembleScorer
 
     class Const:
         def __init__(self, v):
@@ -75,7 +75,7 @@ def test_make_table_mean_std(tmp_path):
     for seed, mrr in ((42, "0.2000"), (43, "0.3000"), (43, "0.9000")):
         rid = f"rotate-s{seed}-2026120{'1' if mrr != '0.3000' else '2'}000000"
         for rel in rels:
-            rows.append({"run_id": rid, "config": "configs/rotate.yaml", "seed": seed, "relation": rel,
+            rows.append({"run_id": rid, "config": "configs/baselines/rotate.yaml", "seed": seed, "relation": rel,
                          "MRR": mrr, "Hits@1": mrr, "Hits@3": mrr, "Hits@10": mrr, "AUC": "0.5",
                          "notes": "n=5; x", "protocol": "rotate-shared-runner-v2",
                          "provenance_status": "complete", "eval_split": "test"})

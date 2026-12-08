@@ -6,12 +6,12 @@
 - **Test suite**: `42 passed, 1 skipped` (`test_checkpoint_metadata_fields` skipped due to absent legacy checkpoint).
 - **Dataset (`data/processed/`)**: 11,417 entities, 6 base relations (`RegionIs`, `ConditionIs`, `Damage`, `InflictHarmPart`, `ManifestAs`, `TemperIs`) + 6 inverse relations (`id = r + 6`, 12 total), 19,422 triples (`15,538` train / `1,942` val / `1,942` test). Train graph has 31,076 directed edges.
 - **Phase I Test Results (`results/results.csv`, protocol-v2, seed 42)**:
-  - `rotate` (`configs/rotate.yaml`): overall MRR `0.2134`, Hits@10 `0.3393`, AUC `0.8553`, ManifestAs MRR `0.0707` (best_epoch=200/200)
-  - `distmult_nograph` (`configs/distmult_nograph.yaml`): overall MRR `0.1635`, Hits@10 `0.2930`, AUC `0.8735`, ManifestAs MRR `0.0410`
-  - `popularity` (`configs/popularity.yaml`): overall MRR `0.1355`, Hits@10 `0.2533`, AUC `0.7194`, ManifestAs MRR `0.0430`
-  - `rgcn_distmult` (`configs/rgcn_distmult.yaml`): overall MRR `0.1158`, Hits@10 `0.2317`, AUC `0.8789`, ManifestAs MRR `0.0418`
-  - `vrgae` (`configs/vrgae.yaml`, shared recipe): overall MRR `0.0793`, Hits@10 `0.1643`, AUC `0.9062`, ManifestAs MRR `0.0066` (best_epoch=30/100, val MRR `0.0779`)
-  - `vrgae_checkpoint` (`configs/vrgae_checkpoint.yaml`, full-batch): overall MRR `0.0045`, Hits@10 `0.0093`, AUC `0.4782`
+  - `rotate` (`configs/baselines/rotate.yaml`): overall MRR `0.2134`, Hits@10 `0.3393`, AUC `0.8553`, ManifestAs MRR `0.0707` (best_epoch=200/200)
+  - `distmult_nograph` (`configs/baselines/distmult_nograph.yaml`): overall MRR `0.1635`, Hits@10 `0.2930`, AUC `0.8735`, ManifestAs MRR `0.0410`
+  - `popularity` (`configs/baselines/popularity.yaml`): overall MRR `0.1355`, Hits@10 `0.2533`, AUC `0.7194`, ManifestAs MRR `0.0430`
+  - `rgcn_distmult` (`configs/baselines/rgcn_distmult.yaml`): overall MRR `0.1158`, Hits@10 `0.2317`, AUC `0.8789`, ManifestAs MRR `0.0418`
+  - `vrgae` (`configs/model/vrgae.yaml`, shared recipe): overall MRR `0.0793`, Hits@10 `0.1643`, AUC `0.9062`, ManifestAs MRR `0.0066` (best_epoch=30/100, val MRR `0.0779`)
+  - `vrgae_checkpoint` (`configs/model/vrgae_checkpoint.yaml`, full-batch): overall MRR `0.0045`, Hits@10 `0.0093`, AUC `0.4782`
 
 ### Repository Structure
 - `src/data/`: `prepare_cropdp.py` (cleaning, splits, `UniformNegativeSampler`), `loader.py` (`load_processed`)
@@ -32,7 +32,7 @@
 - **Time budget**: ~25 min (fast 1-factor-at-a-time ablations on validation MRR; CPU).
 - **Files to touch**:
   - `src/model/vrgae.py`, `src/model/decoder.py`, `src/model/latent.py`, `src/model/loss.py`
-  - `src/eval/vrgae_adapter.py`, `src/eval/baselines.py`, `src/eval/run_experiment.py`, `src/eval/provenance.py`
+  - `src/eval/vrgae_adapter.py`, `src/eval/baselines.py`, `src/experiments/run_experiment.py`, `src/eval/provenance.py`
   - `src/encoder/rgcn.py` (optional 1-layer / skip connection support), `src/encoder/compgcn.py` (new minimal CompGCN)
   - `configs/` (baseline configs for `transe`, `complex`, `compgcn`, and tuned `vrgae_recipe`)
   - `tests/` (unit tests for new baselines and recipe options)
@@ -69,7 +69,7 @@
 - **Files to touch**:
   - `src/encoder/node_features.py` (optional text feature projection from `entities.csv`)
   - `src/data/prepare_cropdp.py` / `src/eval/vrgae_adapter.py` (relation-tail type-constrained training negative sampling option)
-  - `src/eval/ensemble.py` or `src/eval/run_experiment.py` (RotatE + VRGAE score ensemble)
+  - `src/experiments/ensemble.py` or `src/experiments/run_experiment.py` (RotatE + VRGAE score ensemble)
   - `tests/`, `docs/manifestas.md`, `README.md`
 - **Experiments in order** (report overall and ManifestAs MRR separately):
   1. Text features on entity names (offline character n-gram TF-IDF + SVD/projection, or offline sentence embedding if cached).
@@ -81,11 +81,11 @@
 - **Time budget**: ~30 min.
 - **Files to touch**:
   - `src/tuning/__init__.py`, `src/tuning/sensitivity.py`, `src/tuning/ga.py`
-  - `configs/vrgae_ga_best.yaml`, `results/ga_log.csv`, `docs/figures/*.png`, `tests/test_tuning.py`, `README.md`
+  - `configs/model/vrgae_ga_best.yaml`, `results/ga_log.csv`, `docs/figures/*.png`, `tests/test_tuning.py`, `README.md`
 - **Experiments in order**:
   1. One-at-a-time sensitivity sweeps on validation metrics (`MRR`, `Hits@10`, `AUC`) -> `docs/figures/`.
   2. GA search (`pop=6..8`, `gen=4..6`, shortened epoch budget, fitness `J1 = 0.5*MRR + 0.3*Hits@10 + 0.2*AUC`, logged to `results/ga_log.csv`).
-  3. Save `configs/vrgae_ga_best.yaml`; train 5 seeds (`42..46`) via `run_experiment.py`.
+  3. Save `configs/model/vrgae_ga_best.yaml`; train 5 seeds (`42..46`) via `run_experiment.py`.
 - **Gate**: GA best validation `J1` >= best hand-tuned config's `J1` on the same budget (or honest report).
 
 ### Phase 5: Data Audit & Leakage (`phase5-data-audit`)
@@ -124,3 +124,19 @@
   3. Update `reproduce.py` and verify `--verify-only` on new runs.
   4. Write `docs/phase2_summary.md` and run full `pytest`.
 - **Gate**: All tests green, `results/final_table.md` updated, `reproduce.py --verify-only` passes.
+
+---
+
+## 3. Execution notes (updated 2026-12-08)
+
+- **Order changed on request:** the code for all phases (modules + tests + README sections) was written
+  and committed first, on `phase1-recipe`; the experiments, documents and fixes are then run phase by phase.
+  Each phase's runs/docs/fixes go on its own branch and are merged into `integration` when its gate passes.
+- **Measured cost (CPU, 14 cores):** one VRGAE-lite epoch ~5 s at 4 threads (plus ~4 s per full validation
+  evaluation); RotatE ~2.5 s/epoch. Runs are executed 2 in parallel (`src/experiments/run_queue.py`, 6 threads each; 4 x 3 ran out of memory).
+- **No tuning on test:** ablations, sensitivity sweeps and the GA use validation only
+  (`run_experiment.py --eval-split val`, `src/tuning/fitness.py`); test is evaluated once per final config and seed.
+- **Gate target for Phase 1:** RotatE validation MRR 0.2116 (Phase I run, best epoch 200/200, i.e. still
+  improving), so a matched long-budget RotatE (`configs/baselines/rotate_long.yaml`) is also run.
+- **Environment fallbacks:** matplotlib installed into `.venv` for figures; no offline sentence-embedding
+  model, so text features use character n-gram TF-IDF + SVD.

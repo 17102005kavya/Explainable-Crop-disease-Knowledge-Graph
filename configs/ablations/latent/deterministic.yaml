@@ -13,7 +13,6 @@ encoder:
 decoder:
   num_base_relations: 6
   gamma: 6.0
-  trainable_gamma: true
 architecture:
   decoder: rotate
 training:
@@ -26,5 +25,7 @@ training:
   kl_weight: 0.001
   kl_warmup: 20
   eval_every: 5
+  deterministic: true
 eval_chunk: 32
-notes: 'phase1 one-factor ablation vs configs/vrgae.yaml: trainable gamma (init 6)'
+notes: 'one-factor ablation vs configs/model/vrgae.yaml: deterministic latent (no
+  KL, z = mu)'

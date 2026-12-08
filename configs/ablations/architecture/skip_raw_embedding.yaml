@@ -10,9 +10,10 @@ encoder:
   num_relations: 12
   num_bases: 4
   dropout: 0.2
+  skip_connection: raw_emb
 decoder:
   num_base_relations: 6
-  gamma: 24.0
+  gamma: 6.0
 architecture:
   decoder: rotate
 training:
@@ -26,4 +27,5 @@ training:
   kl_warmup: 20
   eval_every: 5
 eval_chunk: 32
-notes: 'phase1 one-factor ablation vs configs/vrgae.yaml: gamma 24'
+notes: 'one-factor ablation vs configs/model/vrgae.yaml: skip connection H = M +
+  X0 from the raw entity embedding'

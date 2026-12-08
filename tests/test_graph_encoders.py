@@ -1,4 +1,4 @@
-"""Phase 2 encoders: MaskableRGCNConv, DropEdge, R-GAT, dual-branch AVFF, factory, VRGAE wiring."""
+"""Graph encoders: MaskableRGCNConv, DropEdge, R-GAT, dual-branch AVFF, factory, VRGAE wiring."""
 import pytest
 
 torch = pytest.importorskip("torch")

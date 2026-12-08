@@ -1,7 +1,7 @@
 """One-at-a-time sensitivity sweeps on validation metrics (Stage-1 preparation).
 
 Usage:
-    python src/tuning/sensitivity.py --base configs/vrgae_recipe.yaml --epochs 30 \
+    python src/tuning/sensitivity.py --base configs/model/vrgae_recipe.yaml --epochs 30 \
         --sweep eta=0.0005,0.001,0.003 gamma=6,12,18 --workers 4 --threads 3
 
 Each value is applied to the base config alone (every other hyperparameter fixed), trained with

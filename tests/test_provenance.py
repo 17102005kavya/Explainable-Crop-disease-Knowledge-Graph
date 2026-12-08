@@ -67,7 +67,7 @@ class ProvenanceTests(unittest.TestCase):
             ("rotate-s42-20261021000000", "v2", "0.2100"),
         ):
             rows.extend([
-                {"run_id": run_id, "config": "configs/rotate.yaml",
+                {"run_id": run_id, "config": "configs/baselines/rotate.yaml",
                  "relation": "overall", "protocol": protocol, "notes": "",
                  "provenance_status": "complete",
                  "MRR": mrr},
@@ -89,11 +89,11 @@ class ProvenanceTests(unittest.TestCase):
     def test_table_excludes_unverified_rows(self):
         rows = [
             {"run_id": "rotate-s42-20261022000000",
-             "config": "configs/rotate.yaml", "relation": "overall",
+             "config": "configs/baselines/rotate.yaml", "relation": "overall",
              "protocol": "rotate-shared-runner-v2", "notes": "",
              "provenance_status": "recorded-unverified", "MRR": "0.2100"},
             {"run_id": "rotate-s42-20261022000001",
-             "config": "configs/rotate.yaml", "relation": "overall",
+             "config": "configs/baselines/rotate.yaml", "relation": "overall",
              "protocol": "rotate-shared-runner-v2", "notes": "",
              "provenance_status": "complete", "MRR": "0.1962"},
         ]
