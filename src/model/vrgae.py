@@ -7,7 +7,7 @@ import torch
 import torch.nn as nn
 
 from src.encoder.node_features import NodeFeatures
-from src.encoder.rgcn import RGCNEncoder
+from src.encoder.factory import build_encoder
 from src.model.decoder import ComplExDecoder, RotatEDecoder
 from src.model.latent import VariationalLatent
 from src.model.loss import compute_loss_breakdown, total_loss
@@ -23,7 +23,7 @@ class VRGAE(nn.Module):
       4. RotatEDecoder or ComplExDecoder (configurable via cfg['model']['decoder'])
     """
 
-    def __init__(self, node_types: torch.Tensor, cfg: dict):
+    def __init__(self, node_types: torch.Tensor, cfg: dict, text_features: Optional[torch.Tensor] = None):
         super().__init__()
         self.cfg = cfg
 
@@ -34,32 +34,16 @@ class VRGAE(nn.Module):
 
         # 1. Node features (type features + entity embedding)
         emb_dim = enc_cfg.get("emb_dim", 64)
-        self.node_features = NodeFeatures(node_types, emb_dim=emb_dim)
+        self.node_features = NodeFeatures(node_types, emb_dim=emb_dim, text_features=text_features)
         emb_init_bound = enc_cfg.get("emb_init_bound")
         if emb_init_bound is not None:
             nn.init.uniform_(self.node_features.emb.weight, -float(emb_init_bound), float(emb_init_bound))
 
-        # 2. Encoder (R-GCN default; extended in Phase 2)
-        hidden_dim = enc_cfg.get("hidden_dim", 128)
+        # 2. Encoder: encoder.type = rgcn (default) | rgat | dual_avff  (see src/encoder/factory.py)
         out_dim = enc_cfg.get("out_dim", 128)
-        num_relations = enc_cfg.get("num_relations", 12)
-        num_bases = enc_cfg.get("num_bases", 4)
-        dropout = enc_cfg.get("dropout", 0.2)
-        num_layers = enc_cfg.get("num_layers", 2)
         skip_cfg = enc_cfg.get("skip_connection", False)
         self.raw_emb_skip = (skip_cfg == "raw_emb")
-        encoder_skip = bool(skip_cfg) and not self.raw_emb_skip
-
-        self.encoder = RGCNEncoder(
-            in_dim=self.node_features.out_dim,
-            hidden_dim=hidden_dim,
-            out_dim=out_dim,
-            num_relations=num_relations,
-            num_bases=num_bases,
-            dropout=dropout,
-            num_layers=num_layers,
-            skip_connection=encoder_skip,
-        )
+        self.encoder = build_encoder(enc_cfg, self.node_features.out_dim)
         if self.raw_emb_skip and emb_dim != out_dim:
             self.raw_skip_proj = nn.Linear(emb_dim, out_dim)
         else:
@@ -93,12 +77,25 @@ class VRGAE(nn.Module):
                 rel_init_mode=rel_init_mode,
             )
 
-    def encode(self, edge_index: torch.Tensor, edge_type: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Forward pass through encoder and variational latent layer -> (z, mu, logvar)."""
-        x = self.node_features()
-        H = self.encoder(x, edge_index, edge_type)
+    @property
+    def num_hops(self) -> int:
+        """Receptive field of the encoder (used to cut exact computation subgraphs)."""
+        return int(getattr(self.encoder, "num_hops", 2))
+
+    def encode(self, edge_index: torch.Tensor, edge_type: torch.Tensor, nodes: Optional[torch.Tensor] = None,
+               edge_weight: Optional[torch.Tensor] = None) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Forward pass through encoder and variational latent layer -> (z, mu, logvar).
+
+        nodes: optional subset of node ids; edge_index must then be relabelled to 0..len(nodes)-1.
+        edge_weight: optional per-edge weights (explainer); None = plain graph.
+        """
+        x = self.node_features(nodes)
+        if edge_weight is None:
+            H = self.encoder(x, edge_index, edge_type)
+        else:
+            H = self.encoder(x, edge_index, edge_type, edge_weight)
         if self.raw_emb_skip:
-            x0 = self.node_features.emb.weight
+            x0 = self.node_features.emb.weight if nodes is None else self.node_features.emb.weight[nodes]
             if self.raw_skip_proj is not None:
                 x0 = self.raw_skip_proj(x0)
             H = H + x0
